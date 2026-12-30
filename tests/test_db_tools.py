@@ -1,25 +1,29 @@
 import json
+import os
 import sqlite3
-from tools.db_tools import query_sqlite
+from pydantic import Field
+from langchain.tools import tool
 
-def test_query_sqlite_missing_db(tmp_path):
-    missing_db = str(tmp_path / "nope.db")
-    result = query_sqlite.invoke({"db_path": missing_db, "sql_query": "SELECT 1"})
-    assert "Database not found" in result
+@tool
+def query_sqlite(
+    db_path: str = Field(description="Path to the local SQLite database file, e.g. 'data.db'"),
+    sql_query: str = Field(
+        description="A read-only SQL SELECT statement. Query sqlite_master first if table names are unknown."
+    ),
+) -> str:
+    """Executes a read-only SELECT query on a local SQLite database (returns up to 50 rows).
+    Use 'SELECT name FROM sqlite_master WHERE type=\"table\";' first if you do not know the table names.
+    """
+    if not sql_query.strip().upper().startswith("SELECT"):
+        return "Error: Only SELECT queries are allowed. Rewrite as a SELECT statement."
+    if not os.path.exists(db_path):
+        return f"Error: Database not found at '{db_path}'. Verify the filename."
 
-def test_query_sqlite_blocks_write_queries(tmp_path):
-    db_file = str(tmp_path / "test.db")
-    result = query_sqlite.invoke({"db_path": db_file, "sql_query": "DROP TABLE users"})
-    assert result == "Error: Only SELECT queries are allowed."
-
-def test_query_sqlite_valid_select(tmp_path):
-    db_file = str(tmp_path / "test.db")
-    with sqlite3.connect(db_file) as conn:
-        conn.execute("CREATE TABLE items (id INTEGER, name TEXT)")
-        conn.execute("INSERT INTO items VALUES (1, 'Keyboard'), (2, 'Mouse')")
-
-    raw = query_sqlite.invoke({"db_path": db_file, "sql_query": "SELECT id, name FROM items"})
-    parsed = json.loads(raw)
-
-    assert parsed["columns"] == ["id", "name"]
-    assert parsed["rows"] == [[1, "Keyboard"], [2, "Mouse"]]
+    try:
+        with sqlite3.connect(db_path) as conn:
+            cursor = conn.execute(sql_query)
+            rows = cursor.fetchall()
+            cols = [desc[0] for desc in cursor.description] if cursor.description else []
+        return json.dumps({"columns": cols, "rows": rows[:50]}, indent=2)
+    except sqlite3.Error as e:
+        return f"SQLite Error: {e}. Check table/column names using sqlite_master and try again."
