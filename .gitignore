@@ -1,0 +1,31 @@
+# Secrets & environment variables
+.env
+.env.*
+!.env.example
+
+# Python cache & compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Testing & coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local agent runtime data (uncomment if you don't want to commit test data)
+notes/
+*.db
+*.sqlite
+*.sqlite3
+
+# IDEs & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
